@@ -1,0 +1,40 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مساعد الزرع الذكي</title>
+<style>body{font:18px/1.8 Tahoma;max-width:500px;margin:auto;padding:16px;background:#f3f7f4;color:#14302a}label{display:block;background:#fff;padding:10px;margin:8px 0;border-radius:10px}img{max-width:100%}</style></head><body>
+<h1>مساعد الزرع الذكي</h1>
+<div id="train"><h2>1. درّب النموذج</h2><p>اختار 20 صورة أو أكتر لكل نوع.</p><div id="boxes"></div><button id="save">نزّل النسخة المتدربة</button></div>
+<h2>2. افحص ورقة</h2><input id="pic" type="file" accept="image/*"><br><img id="prev" alt=""><h3 id="res"></h3>
+<p>النتيجة ممكن تغلط، اسأل مهندس زراعي.</p>
+<script type="application/json" id="data">{}</script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const INFO={'سليمة':'مفيش علامات مرض.','لفحة مبكرة':'شيل الورق المصاب وما تبلش الورق وقت الري.','لفحة متأخرة':'شيل المصاب وكلم مهندس زراعي فوراً.','غير ذلك':'دي مش ورقة طماطم واضحة.'};
+let data=JSON.parse($('data').textContent),net;
+if(Object.keys(data).length)$('train').hidden=true;
+async function embed(f){
+net=net||await mobilenet.load();
+const i=new Image();i.src=URL.createObjectURL(f);await i.decode();
+const t=tf.tidy(()=>net.infer(i,true)),v=Array.from(await t.data());t.dispose();
+const n=Math.hypot(...v)||1;return v.map(x=>+(x/n).toFixed(4));}
+for(const name in INFO){
+const l=document.createElement('label'),s=document.createElement('p'),c=document.createElement('input');
+s.textContent=name;c.type='file';c.accept='image/*';c.multiple=true;
+c.onchange=async()=>{try{for(const f of c.files){(data[name]=data[name]||[]).push(await embed(f));s.textContent=name+' ('+data[name].length+')'}}catch(e){s.textContent=name+': حصلت مشكلة'}};
+l.append(s,c);$('boxes').append(l);}
+$('pic').onchange=async e=>{
+const f=e.target.files[0];if(!f)return;
+if(Object.keys(data).length<2){$('res').textContent='درّب نوعين على الأقل.';return}
+$('prev').src=URL.createObjectURL(f);$('res').textContent='بيحلل...';
+try{const v=await embed(f);
+const near=Object.entries(data).flatMap(([k,a])=>a.map(u=>[k,u.reduce((s,x,i)=>s+x*v[i],0)])).sort((a,b)=>b[1]-a[1]).slice(0,5);
+const votes={};near.forEach(([k])=>votes[k]=(votes[k]||0)+1);
+const [best,n]=Object.entries(votes).sort((a,b)=>b[1]-a[1])[0];
+$('res').textContent=n<3?'مش متأكد، صور تاني.':best+': '+INFO[best];
+}catch(err){$('res').textContent='حصلت مشكلة، اتأكد من النت.'}};
+$('save').onclick=()=>{
+const r=document.documentElement.cloneNode(true);
+r.querySelector('#data').textContent=JSON.stringify(data);
+r.querySelector('#boxes').textContent='';r.querySelector('#res').textContent='';r.querySelector('#prev').removeAttribute('src');
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>'+r.outerHTML],{type:'text/html'}));a.download='index.html';a.click();};
+</script></body></html>
